@@ -102,9 +102,6 @@ func logf(format string, args ...any) {
 }
 
 func load(c *Client, cache *Cache, repo string, o options) ([]PR, error) {
-	if err := c.CheckRepo(repo); err != nil {
-		return nil, err
-	}
 	prs, err := Sync(c, cache, repo, o.since, o.until, o.refresh)
 	if err != nil {
 		return nil, err
@@ -209,6 +206,9 @@ func run(args []string) error {
 	}
 	c, err := NewClient()
 	if err != nil {
+		return err
+	}
+	if o.repos, err = c.ResolveAll(o.repos); err != nil {
 		return err
 	}
 	cache, err := openCache(o)

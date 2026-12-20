@@ -60,6 +60,9 @@ build.
 | `-open=false` | Do not open the report in a browser when done |
 | `-serve ADDR` | Serve the report on this address, such as `:8080`, until interrupted |
 
+A repository that has been renamed or moved to another owner is followed to
+its current name, which is the name the report uses.
+
 Flags and repository names can be mixed in any order. Several repositories can
 be given at once and are reported side by side.
 

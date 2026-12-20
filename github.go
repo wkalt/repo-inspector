@@ -105,21 +105,26 @@ func (w window) String() string {
 
 type Client struct {
 	token string
+	base  string
 	http  *http.Client
+}
+
+func newClient(token, base string) *Client {
+	return &Client{token: token, base: base, http: &http.Client{Timeout: time.Minute}}
 }
 
 // NewClient takes the token from the environment, then from the gh CLI.
 func NewClient() (*Client, error) {
 	for _, name := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
 		if token := os.Getenv(name); token != "" {
-			return &Client{token: token, http: &http.Client{Timeout: time.Minute}}, nil
+			return newClient(token, apiURL), nil
 		}
 	}
 	out, err := exec.Command("gh", "auth", "token").Output()
 	if err != nil {
 		return nil, fmt.Errorf("failed to find a GitHub token (set GH_TOKEN or sign in with gh): %w", err)
 	}
-	return &Client{token: strings.TrimSpace(string(out)), http: &http.Client{Timeout: time.Minute}}, nil
+	return newClient(strings.TrimSpace(string(out)), apiURL), nil
 }
 
 func (c *Client) do(method, url string, body []byte) ([]byte, error) {
@@ -156,13 +161,48 @@ func apiMessage(data []byte) string {
 	return line
 }
 
-// CheckRepo exists because search returns zero results for a repository that
-// is missing or unreadable, which would otherwise look like an idle one.
-func (c *Client) CheckRepo(repo string) error {
-	if _, err := c.do(http.MethodGet, apiURL+"/repos/"+repo, nil); err != nil {
-		return fmt.Errorf("failed to read repository %s: %w", repo, err)
+/*
+Resolve returns the repository's current owner/name. Search does not follow
+renames or transfers, so a name such as an old organization's would return
+nothing; the REST endpoint redirects to the repository's new home and reports
+its canonical name.
+
+It also catches a missing or unreadable repository, which search would report
+as zero results, indistinguishable from an idle one.
+*/
+func (c *Client) Resolve(repo string) (string, error) {
+	data, err := c.do(http.MethodGet, c.base+"/repos/"+repo, nil)
+	if err != nil {
+		return "", fmt.Errorf("failed to read repository %s: %w", repo, err)
 	}
-	return nil
+	var body struct {
+		FullName string `json:"full_name"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil || body.FullName == "" {
+		return "", fmt.Errorf("failed to read repository %s: no name in the response", repo)
+	}
+	return body.FullName, nil
+}
+
+// ResolveAll keeps the given order and drops names that turn out to be the
+// same repository.
+func (c *Client) ResolveAll(repos []string) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	for _, repo := range repos {
+		name, err := c.Resolve(repo)
+		if err != nil {
+			return nil, err
+		}
+		if name != repo {
+			logf("%s is now %s", repo, name)
+		}
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	return out, nil
 }
 
 func (c *Client) search(query, cursor string) (*searchPage, error) {
@@ -187,7 +227,7 @@ func (c *Client) search(query, cursor string) (*searchPage, error) {
 }
 
 func (c *Client) searchOnce(body []byte) (*searchPage, error) {
-	data, err := c.do(http.MethodPost, apiURL+"/graphql", body)
+	data, err := c.do(http.MethodPost, c.base+"/graphql", body)
 	if err != nil {
 		return nil, err
 	}
