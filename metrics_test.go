@@ -125,6 +125,7 @@ func TestSummarizeRanksApproversAndPairs(t *testing.T) {
 	assert.Equal(t, map[string]int{classEmpty: 2, classEngage: 1}, s.Overview.Classes)
 	assert.Equal(t, "bob", s.Overview.TopApprover)
 	assert.Equal(t, 2, s.Overview.TopApprovals)
+	assert.Equal(t, 3, s.Overview.TopTwoApprovals)
 }
 
 func TestMonday(t *testing.T) {

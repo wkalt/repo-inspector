@@ -47,6 +47,7 @@ type Overview struct {
 	Stale            int            `json:"stale"`
 	TopApprover      string         `json:"top_approver"`
 	TopApprovals     int            `json:"top_approvals"`
+	TopTwoApprovals  int            `json:"top_two_approvals"`
 }
 
 type ApproverRow struct {
@@ -222,8 +223,13 @@ func overview(prs []PR) Overview {
 		}
 	}
 	o.Authors, o.Approvers = len(authors), len(approvers)
-	if top := ranked(approvers, 1); len(top) > 0 {
-		o.TopApprover, o.TopApprovals = top[0].Name, top[0].N
+	// The top two are counted as well as the top one: a pair that splits the
+	// approvals between them looks unremarkable on the single-account figure.
+	for i, c := range ranked(approvers, 2) {
+		if i == 0 {
+			o.TopApprover, o.TopApprovals = c.Name, c.N
+		}
+		o.TopTwoApprovals += c.N
 	}
 	o.MedianLines, o.MedianWaitHours, o.MedianMergeHours = median(lines), median(waits), median(merges)
 	return o

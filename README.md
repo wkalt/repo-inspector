@@ -119,8 +119,9 @@ and attaches them to a GitHub release, which is what the install line fetches.
 
 - **Approval**: an `APPROVED` review from a non-bot account, once per approver
   per PR.
-- **Approvals from the top approver**: the share of all approvals given by the
-  account that gave the most.
+- **Approvals from the top approver, and from the top two**: the share of all
+  approvals given by the one or two accounts that gave the most. The second
+  figure catches a pair that splits the approvals between them.
 - **Empty approval**: the approver left no review text and no inline comments.
 - **UTC hours used**: how many of the 24 clock hours contain an approval by
   that account.
