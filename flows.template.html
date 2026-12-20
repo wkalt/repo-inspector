@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approval flows by week</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-1: #ffffff; --surface-2: #f4f5f6; --line: #dcdfe3;
+  --text-primary: #191919; --text-secondary: #666666;
+  --series-1: #257de0; --seq-hi: #1757ac; --seq-lo: #9dc8f7; --neutral: #a9afb7;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-1: #191919; --surface-2: #242424; --line: #3a3a3a;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --series-1: #338ced; --seq-hi: #9dc8f7; --seq-lo: #1757ac; --neutral: #6b7178;
+  }
+}
+html, body { margin: 0; }
+body.viz-root { background: var(--surface-1); color: var(--text-primary);
+  font: 14px/1.45 system-ui, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 20px 48px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 0 0 2px; }
+p.sub { color: var(--text-secondary); margin: 0 0 12px; }
+a { color: inherit; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center;
+  margin: 16px 0; position: sticky; top: 0; background: var(--surface-1);
+  padding: 8px 0; z-index: 2; border-bottom: 1px solid var(--line); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+button { font: inherit; color: inherit; background: var(--surface-1); padding: 5px 11px;
+  border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.seg button { border-radius: 0; }
+button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
+input[type=range] { width: 220px; }
+.week { font-weight: 600; min-width: 13em; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 0 0 16px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-secondary);
+  font-size: 13px; margin: 6px 0 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+  margin-right: 6px; vertical-align: -1px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--text-secondary); font-size: 12px; }
+svg text.name { fill: var(--text-primary); }
+svg text.val { fill: var(--text-secondary); }
+.grid line { stroke: var(--line); }
+.ribbon { opacity: .6; transition: opacity .12s; }
+.ribbon:hover, .ribbon:focus { opacity: .85; }
+.col { cursor: pointer; }
+.col .hit { fill: transparent; }
+.col.sel .hit { fill: var(--surface-2); }
+.multi { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; }
+.multi figure { margin: 0; padding: 6px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.multi figure.sel { border-color: var(--text-primary); }
+.multi figcaption { color: var(--text-secondary); font-size: 12px; margin-top: 4px; }
+.cell { stroke: var(--surface-1); stroke-width: 1; }
+table { border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+th, td { border-bottom: 1px solid var(--line); padding: 4px 12px 4px 0; text-align: left; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+details summary { cursor: pointer; color: var(--text-secondary); }
+/* `solo` in the hash leaves only the flow card, for a still image of one week. */
+.solo h1, .solo main > p.sub, .solo .filters, .solo .card:not(.flowcard), .solo details { display: none; }
+#tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
+  padding: 6px 9px; border-radius: 6px; font-size: 12.5px; max-width: 260px; display: none; z-index: 5; }
+#tip b { font-size: 14px; }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <h1>Approval flows by week</h1>
+  <p class="sub">Each approval on a merged pull request, from the approving account to the PR author. Weeks start on Monday (UTC). <a href="report.html">Report</a></p>
+
+  <div class="filters">
+    <div class="seg" id="repos" role="group" aria-label="Repository"></div>
+    <button id="play" aria-pressed="false">Play</button>
+    <input id="slider" type="range" min="0" value="0" aria-label="Week">
+    <span class="week" id="weekLabel"></span>
+    <label><input type="checkbox" id="emptyOnly"> Empty approvals only</label>
+  </div>
+
+  <section class="card">
+    <h2>Approvals per week</h2>
+    <p class="sub">Select a week to see its flows below.</p>
+    <div class="legend" id="legend"></div>
+    <svg id="timeline" viewBox="0 0 1000 230" role="img" aria-label="Approvals per week by approver"></svg>
+  </section>
+
+  <section class="card flowcard">
+    <h2 id="flowTitle">Flows</h2>
+    <p class="sub">Approvers on the left, PR authors on the right. Band width is the number of approvals; width and colour use the same scale in every week.</p>
+    <div class="legend" id="volumeLegend"></div>
+    <svg id="flow" viewBox="0 0 1000 600" role="img" aria-label="Approver to author flows for the selected week"></svg>
+    <details>
+      <summary>Table for this week</summary>
+      <table id="table"></table>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Every week at a glance</h2>
+    <p class="sub">One grid per week: rows are approvers, columns are authors, in the same order as the flow diagram. Darker means more approvals.</p>
+    <div class="multi" id="multi"></div>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+const DATA = __DATA__;
+const SVGNS = "http://www.w3.org/2000/svg";
+const OTHER = "Other";
+const SERIES = ["Largest approver that week", "All other approvers"];
+const SERIES_VARS = ["--seq-hi", "--seq-lo"];
+const RAMP_LIGHT = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
+/* Flow bands start at a step that still reads against the surface when translucent. */
+const VOLUME_RAMP = ["#84b9f3", "#519ced", "#257de0", "#1757ac", "#0e3d7e"];
+const PLAY_MS = 1100;
+/* Thin nodes still take this much vertical room, so their labels never collide. */
+const MIN_NODE = 8;
+const state = { repo: Object.keys(DATA)[0], week: 0, emptyOnly: false, timer: null };
+
+const el = (name, attrs = {}, text) => {
+  const n = document.createElementNS(SVGNS, name);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+const cssVar = name => getComputedStyle(document.body).getPropertyValue(name).trim();
+const dark = () => getComputedStyle(document.body).colorScheme === "dark";
+/* Colour encodes how many approvals an account gave that week, on one scale per
+   repository. Square-root bins keep small reviewers distinguishable from each
+   other. The "Other" bucket sums many accounts, so it stays neutral. */
+const volumeRamp = () => dark() ? [...VOLUME_RAMP].reverse() : VOLUME_RAMP;
+const volumeBin = (v, max) => Math.min(VOLUME_RAMP.length - 1, Math.floor(Math.sqrt(v / max) * VOLUME_RAMP.length));
+const volumeColor = (name, v, max) => name === OTHER ? cssVar("--neutral") : volumeRamp()[volumeBin(v, max)];
+function approverSums(w) {
+  const sums = repo().approvers.map(() => 0);
+  for (const e of weekEdges(w)) sums[e[0]] += count(e);
+  return sums;
+}
+function maxApproverVolume() {
+  const r = repo(); let max = 1;
+  r.weeks.forEach((_, w) => approverSums(w).forEach((v, i) => { if (r.approvers[i] !== OTHER) max = Math.max(max, v); }));
+  return max;
+}
+const fmtWeek = iso => {
+  const d = new Date(iso + "T00:00:00Z"), e = new Date(d.getTime() + 6 * 864e5);
+  const f = x => x.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return f(d) + " to " + f(e);
+};
+const count = e => state.emptyOnly ? e[3] : e[2];
+const repo = () => DATA[state.repo];
+const weekEdges = w => repo().edges[w].filter(e => count(e) > 0);
+
+/* Tooltip: values lead, labels follow. Text only, so names are never parsed as HTML. */
+const tip = document.getElementById("tip");
+function showTip(ev, value, label) {
+  tip.replaceChildren();
+  const b = document.createElement("b"); b.textContent = value;
+  tip.append(b, document.createElement("br"), document.createTextNode(label));
+  tip.style.display = "block";
+  const x = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + "px"; tip.style.top = (ev.clientY + 14) + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+function hover(node, value, label) {
+  node.addEventListener("pointermove", ev => showTip(ev, value, label));
+  node.addEventListener("pointerleave", hideTip);
+  node.setAttribute("tabindex", "0");
+  node.addEventListener("focus", () => {
+    const r = node.getBoundingClientRect();
+    showTip({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, value, label);
+  });
+  node.addEventListener("blur", hideTip);
+}
+
+function weekTotals() {
+  const r = repo();
+  return r.weeks.map((_, w) => {
+    const sums = approverSums(w); let top = -1;
+    sums.forEach((v, i) => { if (r.approvers[i] !== OTHER && v > 0 && (top < 0 || v > sums[top])) top = i; });
+    const all = sums.reduce((a, b) => a + b, 0), lead = top < 0 ? 0 : sums[top];
+    return { parts: [lead, all - lead], top: top < 0 ? null : r.approvers[top] };
+  });
+}
+
+function drawTimeline() {
+  const svg = document.getElementById("timeline"); svg.replaceChildren();
+  const totals = weekTotals(), W = 1000, H = 230, L = 44, B = 34, T = 8;
+  const max = Math.max(1, ...totals.map(t => t.parts[0] + t.parts[1]));
+  const step = (W - L) / totals.length, bw = Math.min(40, step - 8);
+  const y = v => T + (H - T - B) * (1 - v / max);
+  const grid = el("g", { class: "grid" });
+  for (let i = 0; i <= 4; i++) {
+    const v = Math.round(max * i / 4);
+    grid.append(el("line", { x1: L, x2: W, y1: y(v), y2: y(v) }),
+                el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, v));
+  }
+  svg.append(grid);
+  totals.forEach((t, w) => {
+    const g = el("g", { class: "col" + (w === state.week ? " sel" : "") });
+    const x = L + step * w + (step - bw) / 2, sum = t.parts[0] + t.parts[1];
+    g.append(el("rect", { class: "hit", x: L + step * w, y: 0, width: step, height: H - B + 4 }));
+    let acc = 0;
+    t.parts.forEach((v, s) => {
+      if (!v) return;
+      const y1 = y(acc + v), h = Math.max(1, y(acc) - y1 - 2);
+      g.append(el("rect", { x, y: y1, width: bw, height: h, rx: 2, fill: cssVar(SERIES_VARS[s]) }));
+      acc += v;
+    });
+    if (w % 2 === 0 || w === state.week) {
+      const d = new Date(repo().weeks[w] + "T00:00:00Z");
+      const lab = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+      g.append(el("text", { x: x + bw / 2, y: H - 14, "text-anchor": "middle",
+        class: w === state.week ? "name" : "" }, lab));
+    }
+    const lead = t.top ? "largest approver " + t.top + " with " + t.parts[0] +
+      " (" + Math.round(100 * t.parts[0] / sum) + "%)" : "no approvals";
+    hover(g, sum + " approvals", fmtWeek(repo().weeks[w]) + " — " + lead);
+    g.addEventListener("click", () => setWeek(w));
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") setWeek(w); });
+    svg.append(g);
+  });
+}
+
+/* Node heights share one scale across weeks, so growth is visible while scrubbing. */
+function flowScale(height, gap) {
+  const r = repo(); let max = 1, nodes = Math.max(r.approvers.length, r.authors.length);
+  r.weeks.forEach((_, w) => { max = Math.max(max, weekEdges(w).reduce((s, e) => s + count(e), 0)); });
+  return (height - gap * (nodes - 1)) / max;
+}
+
+function layoutSide(names, sums, scale, gap, top) {
+  let y = top; const out = [];
+  names.forEach((name, i) => {
+    const h = sums[i] * scale;
+    out.push({ name, y, h, v: sums[i], used: 0 });
+    if (sums[i]) y += Math.max(h, MIN_NODE) + gap;
+  });
+  return out;
+}
+
+function drawFlow() {
+  const svg = document.getElementById("flow"); svg.replaceChildren();
+  const r = repo(), edges = weekEdges(state.week), GAP = 8, TOP = 10, H = 540;
+  const XL = 190, XR = 810, NW = 12, scale = flowScale(H - TOP, GAP), vmax = maxApproverVolume();
+  const ls = r.approvers.map(() => 0), rs = r.authors.map(() => 0);
+  for (const e of edges) { ls[e[0]] += count(e); rs[e[1]] += count(e); }
+  const left = layoutSide(r.approvers, ls, scale, GAP, TOP);
+  const right = layoutSide(r.authors, rs, scale, GAP, TOP);
+  const ribbons = el("g");
+  for (const e of [...edges].sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    const a = left[e[0]], b = right[e[1]], h = count(e) * scale;
+    const y0 = a.y + a.used, y1 = b.y + b.used, mx = (XL + NW + XR) / 2;
+    a.used += h; b.used += h;
+    const d = `M${XL + NW},${y0}C${mx},${y0} ${mx},${y1} ${XR},${y1}L${XR},${y1 + h}` +
+              `C${mx},${y1 + h} ${mx},${y0 + h} ${XL + NW},${y0 + h}Z`;
+    const p = el("path", { d, class: "ribbon", fill: volumeColor(a.name, a.v, vmax) });
+    const empty = state.emptyOnly ? "" : " (" + e[3] + " with no review text)";
+    hover(p, count(e) + " approvals", a.name + " approved PRs by " + b.name + empty);
+    ribbons.append(p);
+  }
+  svg.append(ribbons);
+  const side = (nodes, x, anchor, tx, fill) => nodes.forEach(n => {
+    if (!n.v) return;
+    svg.append(el("rect", { x, y: n.y, width: NW, height: Math.max(2, n.h), rx: 2, fill: fill(n) }));
+    const ty = n.y + Math.max(2, n.h) / 2 + 4;
+    const t = el("text", { x: tx, y: ty, "text-anchor": anchor, class: "name" }, n.name);
+    t.append(el("tspan", { class: "val", dx: 6 }, n.v));
+    svg.append(t);
+  });
+  side(left, XL, "end", XL - 8, n => volumeColor(n.name, n.v, vmax));
+  side(right, XR, "start", XR + NW + 8, () => cssVar("--text-secondary"));
+  if (!edges.length) svg.append(el("text", { x: 500, y: 270, "text-anchor": "middle" }, "No approvals this week"));
+  drawVolumeLegend(vmax);
+  document.getElementById("flowTitle").textContent = state.repo + ": approvals, " + fmtWeek(r.weeks[state.week]);
+  drawTable(edges);
+}
+
+function drawVolumeLegend(vmax) {
+  const box = document.getElementById("volumeLegend"), n = VOLUME_RAMP.length; box.replaceChildren();
+  const item = (color, label) => {
+    const span = document.createElement("span"), i = document.createElement("i");
+    i.style.background = color; span.append(i, document.createTextNode(label)); box.append(span);
+  };
+  box.append(document.createTextNode("Approvals given by the account that week:"));
+  volumeRamp().forEach((color, k) => {
+    const lo = Math.ceil(vmax * (k / n) ** 2), hi = Math.ceil(vmax * ((k + 1) / n) ** 2) - 1;
+    const from = Math.max(1, lo), to = Math.max(from, hi);
+    item(color, k === n - 1 ? from + "+" : from === to ? String(from) : from + "–" + to);
+  });
+  item(cssVar("--neutral"), "accounts grouped as Other");
+}
+
+function drawTable(edges) {
+  const table = document.getElementById("table"), r = repo(); table.replaceChildren();
+  const row = (cells, tag) => {
+    const tr = document.createElement("tr");
+    cells.forEach((c, i) => { const td = document.createElement(tag); td.textContent = c;
+      if (i > 1) td.className = "num"; tr.append(td); });
+    table.append(tr);
+  };
+  row(["Approver", "Author", "Approvals", "With no review text"], "th");
+  [...edges].sort((a, b) => b[2] - a[2]).forEach(e => row([r.approvers[e[0]], r.authors[e[1]], e[2], e[3]], "td"));
+}
+
+function drawMulti() {
+  const box = document.getElementById("multi"); box.replaceChildren();
+  const r = repo(), S = 10, ramp = dark() ? [...RAMP_LIGHT].reverse() : RAMP_LIGHT;
+  let max = 1;
+  r.weeks.forEach((_, w) => weekEdges(w).forEach(e => { max = Math.max(max, count(e)); }));
+  r.weeks.forEach((iso, w) => {
+    const fig = document.createElement("figure");
+    if (w === state.week) fig.className = "sel";
+    const svg = el("svg", { viewBox: `0 0 ${r.authors.length * S} ${r.approvers.length * S}` });
+    const grid = {};
+    weekEdges(w).forEach(e => { grid[e[0] + "," + e[1]] = e; });
+    r.approvers.forEach((a, i) => r.authors.forEach((b, j) => {
+      const e = grid[i + "," + j], v = e ? count(e) : 0;
+      const k = v ? Math.min(ramp.length - 1, Math.floor(Math.sqrt(v / max) * ramp.length)) : -1;
+      const c = el("rect", { class: "cell", x: j * S, y: i * S, width: S, height: S,
+        fill: k < 0 ? cssVar("--surface-2") : ramp[k] });
+      if (v) hover(c, v + " approvals", a + " approved PRs by " + b + ", " + fmtWeek(iso));
+      svg.append(c);
+    }));
+    const cap = document.createElement("figcaption");
+    cap.textContent = new Date(iso + "T00:00:00Z").toLocaleDateString("en-US",
+      { month: "short", day: "numeric", timeZone: "UTC" });
+    fig.append(svg, cap);
+    fig.addEventListener("click", () => setWeek(w));
+    box.append(fig);
+  });
+}
+
+function drawChrome() {
+  const repos = document.getElementById("repos"); repos.replaceChildren();
+  Object.keys(DATA).forEach(name => {
+    const b = document.createElement("button"); b.textContent = name;
+    b.setAttribute("aria-pressed", String(name === state.repo));
+    b.addEventListener("click", () => { state.repo = name; render(); });
+    repos.append(b);
+  });
+  const legend = document.getElementById("legend"); legend.replaceChildren();
+  SERIES.forEach((name, s) => {
+    const span = document.createElement("span"), i = document.createElement("i");
+    i.style.background = cssVar(SERIES_VARS[s]);
+    span.append(i, document.createTextNode(name)); legend.append(span);
+  });
+  const slider = document.getElementById("slider");
+  slider.max = repo().weeks.length - 1; slider.value = state.week;
+  document.getElementById("weekLabel").textContent = "Week of " + fmtWeek(repo().weeks[state.week]);
+}
+
+function render() {
+  state.week = Math.min(state.week, repo().weeks.length - 1);
+  drawChrome(); drawTimeline(); drawFlow(); drawMulti(); writeHash();
+}
+function setWeek(w) { state.week = w; render(); }
+/* The hash carries the view, so a link opens on the same repository and week. */
+function readHash() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (DATA[q.get("repo")]) state.repo = q.get("repo");
+  const w = repo().weeks.indexOf(q.get("week"));
+  state.week = w < 0 ? repo().weeks.length - 1 : w;
+  document.body.classList.toggle("solo", q.has("solo"));
+}
+function writeHash() {
+  history.replaceState(null, "", "#repo=" + state.repo + "&week=" + repo().weeks[state.week]);
+}
+function togglePlay() {
+  const btn = document.getElementById("play");
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  else {
+    if (state.week >= repo().weeks.length - 1) setWeek(0);
+    state.timer = setInterval(() => {
+      if (state.week >= repo().weeks.length - 1) return togglePlay();
+      setWeek(state.week + 1);
+    }, PLAY_MS);
+  }
+  btn.textContent = state.timer ? "Pause" : "Play";
+  btn.setAttribute("aria-pressed", String(!!state.timer));
+}
+
+document.getElementById("play").addEventListener("click", togglePlay);
+document.getElementById("slider").addEventListener("input", ev => setWeek(+ev.target.value));
+document.getElementById("emptyOnly").addEventListener("change", ev => { state.emptyOnly = ev.target.checked; render(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+readHash();
+render();
+</script>
+</body>
+</html>
