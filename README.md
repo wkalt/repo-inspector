@@ -8,15 +8,23 @@ which makes them useful for due diligence and audits.
 
 ## Quick start
 
+Install the latest release for your machine (Linux or macOS, Intel or ARM):
+
 ```sh
-go run . owner/repo
+curl -fsSL "https://github.com/wkalt/repo-inspector/releases/latest/download/repo-inspector_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | sudo tar -xz -C /usr/local/bin repo-inspector
 ```
 
-For example, `go run . apache/parquet-java`. When it finishes, the report opens
-in your browser. It covers the last 90 days.
+Then run it on any repository:
 
-You need [Go](https://go.dev/dl/) and the [GitHub CLI](https://cli.github.com/),
-signed in with `gh auth login`.
+```sh
+repo-inspector owner/repo
+```
+
+For example, `repo-inspector apache/parquet-java`. When it finishes, the report
+opens in your browser. It covers the last 90 days.
+
+Running it needs the [GitHub CLI](https://cli.github.com/), signed in with
+`gh auth login`. Run the install line again to upgrade.
 
 ## Output
 
@@ -39,12 +47,8 @@ still image of one week.
 
 ## Options
 
-To build a standalone binary, run `go build -o repo-inspector .`. The page
-templates are embedded, so the binary is self-contained. It needs Go 1.26+ to
-build.
-
 ```sh
-./repo-inspector owner/repo [owner/repo ...] [flags]
+repo-inspector owner/repo [owner/repo ...] [flags]
 ```
 
 | Flag | Meaning |
@@ -81,11 +85,16 @@ The current day is always fetched again, since more pull requests can still
 merge. Reviews added to an older pull request after it was fetched are not
 picked up until you run with `-refresh`.
 
+## Building from source
+
+With Go 1.26+, `go run . owner/repo` runs it straight from a checkout, and
+`go build -o repo-inspector .` builds the binary. The page templates are
+embedded, so the binary is self-contained.
+
 ## Releases
 
 Pushing a tag such as `v0.1.0` builds Linux and macOS binaries (Intel and ARM)
-and attaches them to a GitHub release. A downloaded binary needs only the
-GitHub CLI sign-in, not Go.
+and attaches them to a GitHub release, which is what the install line fetches.
 
 ## What it measures
 
