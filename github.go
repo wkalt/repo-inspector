@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -9,7 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -99,6 +98,10 @@ type searchPage struct {
 }
 
 type window struct{ start, end time.Time }
+
+func (w window) String() string {
+	return w.start.Format(dayFormat) + " to " + w.end.Format(dayFormat)
+}
 
 type Client struct {
 	token string
@@ -254,83 +257,31 @@ func (c *Client) fetchWindow(repo string, w window) (prs []PR, overflow bool, er
 	}
 }
 
-func (c *Client) FetchMerged(repo string, since, until time.Time) ([]PR, error) {
+// FetchMerged walks the windows oldest first, using a stack so an overflowing
+// window can be replaced by its two halves. Each finished window is handed to
+// store, so an interrupted run keeps what it already fetched.
+func (c *Client) FetchMerged(repo string, since, until time.Time, store func(window, []PR) error) error {
 	stack := windows(since, until)
-	seen := map[int]bool{}
-	var prs []PR
+	slices.Reverse(stack)
+	total := 0
 	for len(stack) > 0 {
 		w := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		found, overflow, err := c.fetchWindow(repo, w)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if overflow {
+			logf("  %s: more than %s PRs, splitting the window", w, count(searchLimit))
 			mid := w.start.Add(w.end.Sub(w.start) / 2).Truncate(day)
-			stack = append(stack, window{w.start, mid}, window{mid.Add(day), w.end})
+			stack = append(stack, window{mid.Add(day), w.end}, window{w.start, mid})
 			continue
 		}
-		for _, pr := range found {
-			if !seen[pr.Number] {
-				seen[pr.Number] = true
-				prs = append(prs, pr)
-			}
+		if err := store(w, found); err != nil {
+			return err
 		}
-	}
-	return prs, nil
-}
-
-func cachePath(out, repo string, since, until time.Time) string {
-	name := fmt.Sprintf("prs__%s__%s__%s.jsonl", strings.ReplaceAll(repo, "/", "__"), since.Format(dayFormat), until.Format(dayFormat))
-	return filepath.Join(out, name)
-}
-
-func readCache(path string) ([]PR, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	var prs []PR
-	dec := json.NewDecoder(bufio.NewReader(f))
-	for dec.More() {
-		var pr PR
-		if err := dec.Decode(&pr); err != nil {
-			return nil, fmt.Errorf("failed to decode cache %s: %w", path, err)
-		}
-		prs = append(prs, pr)
-	}
-	return prs, nil
-}
-
-func writeCache(path string, prs []PR) error {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	for _, pr := range prs {
-		if err := enc.Encode(pr); err != nil {
-			return fmt.Errorf("failed to encode PR %d: %w", pr.Number, err)
-		}
-	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
-		return fmt.Errorf("failed to write cache: %w", err)
+		total += len(found)
+		logf("  %s: %s PRs (%s so far)", w, count(len(found)), count(total))
 	}
 	return nil
-}
-
-// LoadOrFetch reuses cached PR data for the same repository and dates, so a
-// rerun makes no API calls unless refresh is set.
-func (c *Client) LoadOrFetch(repo string, since, until time.Time, out string, refresh bool) ([]PR, error) {
-	path := cachePath(out, repo, since, until)
-	if !refresh {
-		if prs, err := readCache(path); err == nil {
-			return prs, nil
-		} else if !os.IsNotExist(err) {
-			return nil, err
-		}
-	}
-	prs, err := c.FetchMerged(repo, since, until)
-	if err != nil {
-		return nil, err
-	}
-	return prs, writeCache(path, prs)
 }

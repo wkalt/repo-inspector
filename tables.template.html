@@ -1,0 +1,33 @@
+{{range .Repos}}
+  <section class="report" data-repo="{{.Repo}}" hidden>
+    <h2>{{.Repo}}</h2>
+    <p class="sub">{{.Period}}</p>
+    {{range .Sections}}{{$t := .Table}}
+    {{if eq (len $t.Header) 2}}
+    <dl class="stats">
+      {{range $t.Rows}}<div><dt>{{index . 0}}</dt><dd>{{index . 1}}</dd></div>
+      {{end}}
+    </dl>
+    {{else}}
+    <h3>{{.Title}}</h3>
+    {{if .Note}}<p class="sub">{{.Note}}</p>{{end}}
+    <div class="scroll">
+    <table>
+      <thead><tr>{{range $c, $h := $t.Header}}<th{{if numericColumn $t $c}} class="num"{{end}}>{{$h}}</th>{{end}}</tr></thead>
+      <tbody>
+      {{range $t.Rows}}<tr>{{range .}}<td{{if numeric .}} class="num"{{end}}>{{.}}</td>{{end}}</tr>
+      {{end}}</tbody>
+    </table>
+    </div>
+    {{end}}{{end}}
+    {{if .Sections}}<h3>Bot reviewers</h3>
+    <p class="sub">{{.Bots}}</p>{{end}}
+  </section>
+{{end}}
+  <section class="method">
+    <h3>Method</h3>
+    <ul>
+      {{range .Method}}<li>{{.}}</li>
+      {{end}}
+    </ul>
+  </section>

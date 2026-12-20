@@ -1,10 +1,8 @@
 package main
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -14,11 +12,7 @@ const (
 	topApprovers = 8
 	topAuthors   = 10
 	otherName    = "Other"
-	dataMarker   = "__DATA__"
 )
-
-//go:embed flows.template.html
-var flowsTemplate string
 
 // FlowData is the shape the page script reads. Each edge is
 // [approver index, author index, approvals, empty approvals].
@@ -124,16 +118,17 @@ func sortedEdges(cells map[[2]int][2]int) [][4]int {
 	return edges
 }
 
-// WriteFlowsPage embeds the data in the page. "</" is escaped so no
-// repository or account name can close the script tag.
-func WriteFlowsPage(data map[string]FlowData, order []string, path string) error {
+// flowsPayload encodes the chart data as a JavaScript object literal, keeping
+// the repositories in the order given. "</" is escaped so no repository or
+// account name can close the script tag.
+func flowsPayload(data map[string]FlowData, order []string) (string, error) {
 	var b strings.Builder
 	b.WriteString("{")
 	for i, repo := range order {
 		key, _ := json.Marshal(repo)
 		value, err := json.Marshal(data[repo])
 		if err != nil {
-			return fmt.Errorf("failed to encode flows for %s: %w", repo, err)
+			return "", fmt.Errorf("failed to encode flows for %s: %w", repo, err)
 		}
 		if i > 0 {
 			b.WriteString(",")
@@ -143,10 +138,5 @@ func WriteFlowsPage(data map[string]FlowData, order []string, path string) error
 		b.Write(value)
 	}
 	b.WriteString("}")
-	payload := strings.ReplaceAll(b.String(), "</", `<\/`)
-	page := strings.Replace(flowsTemplate, dataMarker, payload, 1)
-	if err := os.WriteFile(path, []byte(page), 0o644); err != nil {
-		return fmt.Errorf("failed to write flows page: %w", err)
-	}
-	return nil
+	return strings.ReplaceAll(b.String(), "</", `<\/`), nil
 }

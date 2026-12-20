@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Approval flows by week</title>
+<title>Pull request review patterns</title>
 <style>
 .viz-root {
   color-scheme: light;
@@ -22,7 +22,7 @@
 html, body { margin: 0; }
 body.viz-root { background: var(--surface-1); color: var(--text-primary);
   font: 14px/1.45 system-ui, sans-serif; }
-main { max-width: 1040px; margin: 0 auto; padding: 24px 20px 48px; }
+main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 56px; }
 h1 { font-size: 22px; margin: 0 0 4px; }
 h2 { font-size: 15px; margin: 0 0 2px; }
 p.sub { color: var(--text-secondary); margin: 0 0 12px; }
@@ -61,11 +61,38 @@ svg text.val { fill: var(--text-secondary); }
 .multi figcaption { color: var(--text-secondary); font-size: 12px; margin-top: 4px; }
 .cell { stroke: var(--surface-1); stroke-width: 1; }
 table { border-collapse: collapse; font-size: 13px; margin-top: 8px; }
-th, td { border-bottom: 1px solid var(--line); padding: 4px 12px 4px 0; text-align: left; }
+th, td { border-bottom: 1px solid var(--line); padding: 5px 10px; text-align: left; }
+th:first-child, td:first-child { padding-left: 0; }
+th:last-child, td:last-child { padding-right: 0; }
+th { font-weight: 600; vertical-align: bottom; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* The tables below the charts: hairline rows, no boxes, numbers right-aligned. */
+.report { margin-top: 36px; }
+.report h2 { font-size: 18px; margin: 0 0 2px; }
+.report h3 { font-size: 15px; margin: 30px 0 2px; }
+.report table { width: 100%; margin-top: 6px; }
+.report td { white-space: nowrap; }
+.report tbody tr:hover { background: var(--surface-2); }
+.scroll { overflow-x: auto; }
+/* Each tile draws its own right and bottom rule, pulled under the frame at the
+   edges, so a short last row leaves plain surface, not a filled block. */
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  margin: 12px 0 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end;
+  padding: 12px 14px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  margin: 0 -1px -1px 0; }
+.stats dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stats dt { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
+.method { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line);
+  color: var(--text-secondary); font-size: 13px; }
+.method h3 { color: var(--text-primary); }
+.method ul { margin: 6px 0 0; padding-left: 18px; }
+.method li { margin: 3px 0; }
+details.card > summary { font-weight: 600; font-size: 15px; color: var(--text-primary); }
+details.card[open] > summary { margin-bottom: 8px; }
 details summary { cursor: pointer; color: var(--text-secondary); }
 /* `solo` in the hash leaves only the flow card, for a still image of one week. */
-.solo h1, .solo main > p.sub, .solo .filters, .solo .card:not(.flowcard), .solo details { display: none; }
+.solo h1, .solo main > p.sub, .solo .filters, .solo .card:not(.flowcard), .solo details, .solo .report, .solo .method { display: none; }
 #tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
   padding: 6px 9px; border-radius: 6px; font-size: 12.5px; max-width: 260px; display: none; z-index: 5; }
 #tip b { font-size: 14px; }
@@ -73,8 +100,8 @@ details summary { cursor: pointer; color: var(--text-secondary); }
 </head>
 <body class="viz-root">
 <main>
-  <h1>Approval flows by week</h1>
-  <p class="sub">Each approval on a merged pull request, from the approving account to the PR author. Weeks start on Monday (UTC). <a href="report.html">Report</a></p>
+  <h1>Pull request review patterns</h1>
+  <p class="sub">Who approves whose pull requests, week by week. Approvals are counted on merged pull requests; weeks start on Monday (UTC).</p>
 
   <div class="filters">
     <div class="seg" id="repos" role="group" aria-label="Repository"></div>
@@ -83,13 +110,6 @@ details summary { cursor: pointer; color: var(--text-secondary); }
     <span class="week" id="weekLabel"></span>
     <label><input type="checkbox" id="emptyOnly"> Empty approvals only</label>
   </div>
-
-  <section class="card">
-    <h2>Approvals per week</h2>
-    <p class="sub">Select a week to see its flows below.</p>
-    <div class="legend" id="legend"></div>
-    <svg id="timeline" viewBox="0 0 1000 230" role="img" aria-label="Approvals per week by approver"></svg>
-  </section>
 
   <section class="card flowcard">
     <h2 id="flowTitle">Flows</h2>
@@ -103,10 +123,19 @@ details summary { cursor: pointer; color: var(--text-secondary); }
   </section>
 
   <section class="card">
-    <h2>Every week at a glance</h2>
+    <h2>Approvals per week</h2>
+    <p class="sub">Select a week to see its flows above.</p>
+    <div class="legend" id="legend"></div>
+    <svg id="timeline" viewBox="0 0 1000 230" role="img" aria-label="Approvals per week by approver"></svg>
+  </section>
+
+  <details class="card">
+    <summary>Every week at a glance</summary>
     <p class="sub">One grid per week: rows are approvers, columns are authors, in the same order as the flow diagram. Darker means more approvals.</p>
     <div class="multi" id="multi"></div>
-  </section>
+  </details>
+
+__TABLES__
 </main>
 <div id="tip"></div>
 
@@ -358,7 +387,11 @@ function drawChrome() {
 
 function render() {
   state.week = Math.min(state.week, repo().weeks.length - 1);
-  drawChrome(); drawTimeline(); drawFlow(); drawMulti(); writeHash();
+  drawChrome(); drawTimeline(); drawFlow(); drawMulti(); showReport(); writeHash();
+}
+/* Every repository's tables are in the page; only the selected one is shown. */
+function showReport() {
+  document.querySelectorAll(".report").forEach(sec => { sec.hidden = sec.dataset.repo !== state.repo; });
 }
 function setWeek(w) { state.week = w; render(); }
 /* The hash carries the view, so a link opens on the same repository and week. */

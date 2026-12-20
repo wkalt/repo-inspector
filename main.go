@@ -3,8 +3,8 @@
 //
 //	repo-inspector owner/repo [owner/repo ...] [-days 90] [-out DIR]
 //
-// It writes report.html and report.md (tables per repository), flows.html (interactive weekly
-// approver to author flows) and summary.json to the output directory.
+// It writes report.html (one page with the weekly approver to author flows
+// and the tables), report.md and summary.json to the output directory.
 package main
 
 import (
@@ -23,14 +23,16 @@ const (
 )
 
 type options struct {
-	repos   []string
-	since   time.Time
-	until   time.Time
-	base    string
-	out     string
-	refresh bool
-	open    bool
-	serve   string
+	repos     []string
+	since     time.Time
+	until     time.Time
+	base      string
+	out       string
+	refresh   bool
+	open      bool
+	serve     string
+	anonymize bool
+	cache     string
 }
 
 /*
@@ -48,8 +50,10 @@ func parseArgs(args []string) (options, error) {
 	fs.StringVar(&until, "until", "", "last merge date, YYYY-MM-DD (default today)")
 	fs.StringVar(&o.base, "base", "", "only count PRs merged into this branch")
 	fs.StringVar(&o.out, "out", defaultOut, "output directory")
-	fs.BoolVar(&o.refresh, "refresh", false, "ignore cached PR data and fetch again")
+	fs.BoolVar(&o.refresh, "refresh", false, "fetch the whole range again, replacing cached PR data")
+	fs.StringVar(&o.cache, "cache", "", "cache database path (default: repo-inspector/cache.db in the user cache directory)")
 	fs.BoolVar(&o.open, "open", true, "open the report in a browser when done (-open=false to skip)")
+	fs.BoolVar(&o.anonymize, "anonymize", false, "replace account names with pseudonyms such as user-1")
 	fs.StringVar(&o.serve, "serve", "", "serve the report on this address, such as :8080, until interrupted")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "usage: repo-inspector owner/repo [owner/repo ...] [flags]")
@@ -92,25 +96,63 @@ func (o *options) setDates(since, until string, days int) error {
 	return nil
 }
 
-func inspect(c *Client, repo string, o options) (Summary, FlowData, error) {
+// logf reports progress on stderr, keeping stdout free for piping.
+func logf(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, format+"\n", args...)
+}
+
+func load(c *Client, cache *Cache, repo string, o options) ([]PR, error) {
 	if err := c.CheckRepo(repo); err != nil {
-		return Summary{}, FlowData{}, err
+		return nil, err
 	}
-	prs, err := c.LoadOrFetch(repo, o.since, o.until, o.out, o.refresh)
+	prs, err := Sync(c, cache, repo, o.since, o.until, o.refresh)
 	if err != nil {
-		return Summary{}, FlowData{}, err
+		return nil, err
 	}
-	if o.base != "" {
-		kept := prs[:0]
-		for _, pr := range prs {
-			if pr.BaseRefName == o.base {
-				kept = append(kept, pr)
-			}
+	if o.base == "" {
+		return prs, nil
+	}
+	kept := prs[:0]
+	for _, pr := range prs {
+		if pr.BaseRefName == o.base {
+			kept = append(kept, pr)
 		}
-		prs = kept
 	}
-	fmt.Fprintf(os.Stderr, "%s: %s merged PRs\n", repo, count(len(prs)))
-	return Summarize(prs), BuildFlows(prs, o.since, o.until), nil
+	return kept, nil
+}
+
+func openCache(o options) (*Cache, error) {
+	path := o.cache
+	if path == "" {
+		var err error
+		if path, err = defaultCachePath(); err != nil {
+			return nil, err
+		}
+	}
+	logf("cache: %s", path)
+	return OpenCache(path)
+}
+
+// loadAll fetches every repository before any analysis, so pseudonyms can be
+// assigned consistently across them.
+func loadAll(c *Client, cache *Cache, o options) (map[string][]PR, error) {
+	all := map[string][]PR{}
+	for _, repo := range o.repos {
+		prs, err := load(c, cache, repo, o)
+		if err != nil {
+			return nil, err
+		}
+		all[repo] = prs
+	}
+	if !o.anonymize {
+		return all, nil
+	}
+	logf("replacing account names with pseudonyms")
+	anon := NewAnonymizer(all)
+	for _, prs := range all {
+		anon.Apply(prs)
+	}
+	return all, nil
 }
 
 func writeFile(dir, name string, data []byte) error {
@@ -125,7 +167,7 @@ func writeOutputs(o options, summaries map[string]Summary, flows map[string]Flow
 	for _, repo := range o.repos {
 		reports = append(reports, NewRepoReport(repo, o.since, o.until, summaries[repo]))
 	}
-	page, err := RenderHTML(reports)
+	page, err := RenderHTML(reports, flows)
 	if err != nil {
 		return err
 	}
@@ -139,10 +181,7 @@ func writeOutputs(o options, summaries map[string]Summary, flows map[string]Flow
 	if err := writeFile(o.out, "report.md", []byte(RenderMarkdown(reports))); err != nil {
 		return err
 	}
-	if err := writeFile(o.out, "summary.json", data); err != nil {
-		return err
-	}
-	return WriteFlowsPage(flows, o.repos, filepath.Join(o.out, "flows.html"))
+	return writeFile(o.out, "summary.json", data)
 }
 
 // present shows the finished report: served over HTTP when asked, otherwise
@@ -155,6 +194,7 @@ func present(o options) error {
 	if err != nil {
 		return fmt.Errorf("failed to resolve report path: %w", err)
 	}
+	logf("report: %s", path)
 	show(path, o.open)
 	return nil
 }
@@ -171,16 +211,25 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	cache, err := openCache(o)
+	if err != nil {
+		return err
+	}
+	defer cache.Close()
+	all, err := loadAll(c, cache, o)
+	if err != nil {
+		return err
+	}
 	summaries, flows := map[string]Summary{}, map[string]FlowData{}
 	for _, repo := range o.repos {
-		if summaries[repo], flows[repo], err = inspect(c, repo, o); err != nil {
-			return err
-		}
+		logf("%s: analyzing %s merged PRs", repo, count(len(all[repo])))
+		summaries[repo] = Summarize(all[repo])
+		flows[repo] = BuildFlows(all[repo], o.since, o.until)
 	}
 	if err := writeOutputs(o, summaries, flows); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "wrote report.html, report.md, flows.html and summary.json to %s\n", o.out)
+	logf("wrote report.html, report.md and summary.json to %s", o.out)
 	return present(o)
 }
 

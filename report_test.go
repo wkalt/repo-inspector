@@ -30,13 +30,21 @@ func TestRenderMarkdown(t *testing.T) {
 }
 
 func TestRenderHTML(t *testing.T) {
-	page, err := RenderHTML(sampleReports())
+	reports := sampleReports()
+	flows := map[string]FlowData{}
+	for _, r := range reports {
+		flows[r.Repo] = FlowData{Approvers: []string{"</script>"}}
+	}
+	page, err := RenderHTML(reports, flows)
 	require.NoError(t, err)
-	assert.Contains(t, page, `<h2 id="repo-0">acme/widgets</h2>`)
-	assert.Contains(t, page, `<td class="n">50%</td>`)
-	assert.Contains(t, page, "&lt;b&gt;cy&lt;/b&gt;", "account names are escaped")
+	assert.Contains(t, page, `<section class="report" data-repo="acme/widgets" hidden>`)
+	assert.Contains(t, page, `<td class="num">50%</td>`)
+	assert.Contains(t, page, "&lt;b&gt;cy&lt;/b&gt;", "account names are escaped in the tables")
 	assert.NotContains(t, page, "<b>cy</b>")
-	assert.Contains(t, page, `href="flows.html"`)
+	assert.Contains(t, page, `"acme/widgets":{`, "chart data is embedded")
+	assert.Contains(t, page, `["\u003c/script\u003e"]`, "names cannot close the script tag")
+	assert.NotContains(t, page, dataMarker)
+	assert.NotContains(t, page, tablesMarker)
 }
 
 func TestIsNumeric(t *testing.T) {
@@ -71,6 +79,7 @@ func TestHandlerServesOnlyTheOutputs(t *testing.T) {
 	}{
 		{"root is the report", "/", http.StatusOK},
 		{"report by name", "/report.html", http.StatusOK},
+		{"the old chart page is gone", "/flows.html", http.StatusNotFound},
 		{"cached PR data is not served", "/prs__acme__widgets.jsonl", http.StatusNotFound},
 		{"path traversal", "/../main.go", http.StatusNotFound},
 	}

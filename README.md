@@ -20,22 +20,27 @@ signed in with `gh auth login`.
 
 ## Output
 
-- `report.html`: per-repository tables for approvers, authors, and the largest
-  approver and author pairs. It opens in your browser when the run finishes.
+- `report.html`: one page that opens in your browser when the run finishes. At
+  the top is an interactive approver to author flow diagram for each week, with
+  a weekly timeline to pick the week. Below are the tables for approvers,
+  authors, and the largest approver and author pairs.
 - `report.md`: the same tables as markdown.
-- `flows.html`: an interactive page with a weekly timeline, an approver to
-  author flow diagram, and a grid per week. Add `&solo=1` to the URL hash to
-  show only the flow diagram.
 - `summary.json`: the same numbers for other tools.
-- `prs__*.jsonl`: the fetched PR data, reused on the next run over the same
-  dates.
 
-The output names real accounts. Treat it accordingly before sharing.
+The output names real accounts. To share it more widely, run with `-anonymize`,
+which replaces account names with pseudonyms such as `user-1`, numbered from the
+most active account down. Repository names are kept, and the cache on your own
+machine still holds real names. Anyone with access to the repository can match
+the numbers back to accounts, so this hides names from a reader, not from an
+investigator.
+
+Add `&solo=1` to the report's URL hash to show only the flow diagram, for a
+still image of one week.
 
 ## Options
 
 To build a standalone binary, run `go build -o repo-inspector .`. The page
-templates are embedded, so the binary is self-contained. It needs Go 1.21+ to
+templates are embedded, so the binary is self-contained. It needs Go 1.26+ to
 build.
 
 ```sh
@@ -49,7 +54,9 @@ build.
 | `-until DATE` | Last merge date (default today) |
 | `-base BRANCH` | Only count PRs merged into this branch |
 | `-out DIR` | Output directory (default `repo-inspection`) |
-| `-refresh` | Ignore cached PR data and fetch again |
+| `-refresh` | Fetch the whole range again, replacing cached data |
+| `-cache PATH` | Cache database to use, instead of the default location |
+| `-anonymize` | Replace account names with pseudonyms such as `user-1` |
 | `-open=false` | Do not open the report in a browser when done |
 | `-serve ADDR` | Serve the report on this address, such as `:8080`, until interrupted |
 
@@ -58,6 +65,18 @@ be given at once and are reported side by side.
 
 Instead of the GitHub CLI, a token can be supplied in `GH_TOKEN` or
 `GITHUB_TOKEN`.
+
+## Caching
+
+Fetched pull requests are kept in a SQLite database in your user cache
+directory (`~/.cache/repo-inspector/cache.db` on Linux,
+`~/Library/Caches/repo-inspector/cache.db` on macOS). The cache records which
+days have been fetched for each repository, so repeating a run makes no API
+calls, and widening the date range only fetches the days that are new.
+
+The current day is always fetched again, since more pull requests can still
+merge. Reviews added to an older pull request after it was fetched are not
+picked up until you run with `-refresh`.
 
 ## Releases
 
@@ -75,8 +94,6 @@ GitHub CLI sign-in, not Go.
 - **Bursts**: consecutive approvals by one account less than 10 seconds apart.
 - **Stale approval**: the approval was on a commit other than the merged head.
 
-No account is treated specially. Charts are coloured by approval volume.
-
 ## Limits
 
 - At most 50 reviews are read per PR.
@@ -85,16 +102,3 @@ No account is treated specially. Charts are coloured by approval volume.
 - Projects that approve by comment command, or merge without GitHub approvals,
   show few approvals here.
 - It cannot tell whether an approval was submitted by a person or by software.
-
-## Layout
-
-| File | Role |
-|---|---|
-| `main.go` | Flags and wiring |
-| `github.go` | Fetching and caching PR data |
-| `metrics.go` | Pure functions over the PR data |
-| `report.go` | Report tables and markdown rendering |
-| `html.go`, `report.template.html` | HTML rendering of the report |
-| `open.go` | Opening the browser and serving the output |
-| `flows.go`, `flows.template.html` | Weekly flows and the page that draws them |
-| `metrics_test.go`, `report_test.go` | Tests: `go test ./...` |

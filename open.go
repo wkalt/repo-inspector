@@ -17,7 +17,6 @@ const reportFile = "report.html"
 var servedFiles = map[string]string{
 	"/":             reportFile,
 	"/report.html":  reportFile,
-	"/flows.html":   "flows.html",
 	"/report.md":    "report.md",
 	"/summary.json": "summary.json",
 }
@@ -55,6 +54,7 @@ func show(target string, open bool) {
 	if !open {
 		return
 	}
+	logf("opening the report in your browser")
 	if err := openBrowser(target); err != nil {
 		fmt.Fprintf(os.Stderr, "could not open a browser (%v); open %s yourself\n", err, target)
 	}
