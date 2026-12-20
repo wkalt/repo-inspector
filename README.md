@@ -59,6 +59,12 @@ be given at once and are reported side by side.
 Instead of the GitHub CLI, a token can be supplied in `GH_TOKEN` or
 `GITHUB_TOKEN`.
 
+## Releases
+
+Pushing a tag such as `v0.1.0` builds Linux and macOS binaries (Intel and ARM)
+and attaches them to a GitHub release. A downloaded binary needs only the
+GitHub CLI sign-in, not Go.
+
 ## What it measures
 
 - **Approval**: an `APPROVED` review from a non-bot account, once per approver
