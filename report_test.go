@@ -26,6 +26,7 @@ func TestRenderMarkdown(t *testing.T) {
 	assert.Contains(t, md, "## acme/widgets")
 	assert.Contains(t, md, "| bob | 1 | 50% | 100% | 1 of 24 |")
 	assert.Contains(t, md, "No merged pull requests between 2026-01-05 and 2026-01-12.")
+	assert.Contains(t, md, "| Approvals from the top approver | 50% |")
 	assert.Contains(t, md, "## Method")
 }
 

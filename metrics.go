@@ -45,6 +45,8 @@ type Overview struct {
 	SelfMerged       int            `json:"self_merged"`
 	Classes          map[string]int `json:"classes"`
 	Stale            int            `json:"stale"`
+	TopApprover      string         `json:"top_approver"`
+	TopApprovals     int            `json:"top_approvals"`
 }
 
 type ApproverRow struct {
@@ -196,7 +198,7 @@ func firstWait(found []Approval) float64 {
 
 func overview(prs []PR) Overview {
 	o := Overview{Merged: len(prs), Classes: map[string]int{}}
-	authors, approvers := map[string]bool{}, map[string]bool{}
+	authors, approvers := map[string]bool{}, map[string]int{}
 	var lines, waits, merges []float64
 	for _, pr := range prs {
 		found := approvalsOf(pr)
@@ -213,13 +215,16 @@ func overview(prs []PR) Overview {
 			waits = append(waits, firstWait(found))
 		}
 		for _, a := range found {
-			approvers[a.Approver] = true
+			approvers[a.Approver]++
 			if a.Stale {
 				o.Stale++
 			}
 		}
 	}
 	o.Authors, o.Approvers = len(authors), len(approvers)
+	if top := ranked(approvers, 1); len(top) > 0 {
+		o.TopApprover, o.TopApprovals = top[0].Name, top[0].N
+	}
 	o.MedianLines, o.MedianWaitHours, o.MedianMergeHours = median(lines), median(waits), median(merges)
 	return o
 }
