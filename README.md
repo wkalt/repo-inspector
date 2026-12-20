@@ -9,19 +9,12 @@ projects to join.
 
 ## Quick start
 
-Install the latest release.
+Install the latest release:
 
-macOS (Apple silicon):
-
-```sh
-curl -fsSL https://github.com/wkalt/repo-inspector/releases/latest/download/repo-inspector_darwin_arm64.tar.gz | sudo tar -xz -C /usr/local/bin repo-inspector
-```
-
-Linux (x86-64):
-
-```sh
-curl -fsSL https://github.com/wkalt/repo-inspector/releases/latest/download/repo-inspector_linux_amd64.tar.gz | sudo tar -xz -C /usr/local/bin repo-inspector
-```
+| Platform              | Install command                                                                                                                                                   |
+|-----------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| macOS (Apple silicon) | `curl -fsSL https://github.com/wkalt/repo-inspector/releases/latest/download/repo-inspector_darwin_arm64.tar.gz \| sudo tar -xz -C /usr/local/bin repo-inspector` |
+| Linux (x86-64)        | `curl -fsSL https://github.com/wkalt/repo-inspector/releases/latest/download/repo-inspector_linux_amd64.tar.gz \| sudo tar -xz -C /usr/local/bin repo-inspector`  |
 
 Intel Mac and ARM Linux builds are on the
 [releases page](https://github.com/wkalt/repo-inspector/releases/latest).
