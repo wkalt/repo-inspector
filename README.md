@@ -4,7 +4,8 @@ Inspects how a GitHub repository is run, starting with its review patterns: who
 approves and merges pull requests, and how that changes week to week.
 
 Review patterns say a lot about a project's health and its key person risk,
-which makes them useful for due diligence and audits.
+which makes them useful for due diligence and audits, and when considering
+projects to join.
 
 ## Quick start
 
@@ -37,6 +38,18 @@ opens in your browser. It covers the last 90 days.
 Running it needs the [GitHub CLI](https://cli.github.com/), signed in with
 `gh auth login`. Run the install line again to upgrade.
 
+## Example
+
+The report for `apache/parquet-java` over 90 days, run with `-anonymize`. The
+page opens with the approval flows for the selected week and a timeline to pick
+the week:
+
+![Approval flows and weekly timeline](docs/example-flows.png)
+
+Below that are the statistics and tables for the repository:
+
+![Statistics and approver table](docs/example-stats.png)
+
 ## Output
 
 - `report.html`: one page that opens in your browser when the run finishes. At
@@ -62,18 +75,18 @@ still image of one week.
 repo-inspector owner/repo [owner/repo ...] [flags]
 ```
 
-| Flag | Meaning |
-|---|---|
-| `-days N` | Look back N days from `-until` (default 90) |
-| `-since DATE` | First merge date, overrides `-days` |
-| `-until DATE` | Last merge date (default today) |
-| `-base BRANCH` | Only count PRs merged into this branch |
-| `-out DIR` | Output directory (default `repo-inspection`) |
-| `-refresh` | Fetch the whole range again, replacing cached data |
-| `-cache PATH` | Cache database to use, instead of the default location |
-| `-anonymize` | Replace account names with pseudonyms such as `user-1` |
-| `-open=false` | Do not open the report in a browser when done |
-| `-serve ADDR` | Serve the report on this address, such as `:8080`, until interrupted |
+| Flag           | Meaning                                                              |
+|----------------|----------------------------------------------------------------------|
+| `-days N`      | Look back N days from `-until` (default 90)                          |
+| `-since DATE`  | First merge date, overrides `-days`                                  |
+| `-until DATE`  | Last merge date (default today)                                      |
+| `-base BRANCH` | Only count PRs merged into this branch                               |
+| `-out DIR`     | Output directory (default `repo-inspection`)                         |
+| `-refresh`     | Fetch the whole range again, replacing cached data                   |
+| `-cache PATH`  | Cache database to use, instead of the default location               |
+| `-anonymize`   | Replace account names with pseudonyms such as `user-1`               |
+| `-open=false`  | Do not open the report in a browser when done                        |
+| `-serve ADDR`  | Serve the report on this address, such as `:8080`, until interrupted |
 
 A repository that has been renamed or moved to another owner is followed to
 its current name, which is the name the report uses.
