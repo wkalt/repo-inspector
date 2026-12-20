@@ -27,6 +27,12 @@ var methodNotes = []string{
 	"UTC hours used: how many of the 24 clock hours contain at least one approval by that account.",
 	"Gaps under 10s: consecutive approvals by one account less than 10 seconds apart. Largest burst is the longest such run.",
 	"Times are measured from when the PR was opened, so time spent in draft is included.",
+	"Findings rate five checks as normal, notable or high against fixed thresholds. They are judgement calls set against a month of activity in ten projects, they describe behaviour and not intent, and they never name accounts.",
+	"Concentration: the top two approvers' share of approvals, notable from 65% and high from 85%. It is capped at notable unless the large-change or round-the-clock check is also high.",
+	"Top approvers approving each other: the share of the top two approvers' own PRs approved by the other, notable from 60% and high from 90%.",
+	"Review of large changes: PRs of 500+ lines. Notable when at least half had no review text from an approver, or when the median first approval came within 8 hours; high when both.",
+	"Round-the-clock approval: approvals from accounts with at least 30 approvals whose quietest six hours of the day (UTC) still hold 8% or more of them. Ordinary reviewers show 0 to 2%. Notable from 20% of approvals and high from 50%.",
+	"Merges without approval: notable from 10% of merged PRs. At 50% or more the project is taken to review some other way and no findings are given.",
 	"Projects that approve by comment command or merge without GitHub approvals will show few approvals here.",
 }
 
@@ -46,6 +52,7 @@ type RepoReport struct {
 	Period   string
 	Sections []Section
 	Bots     string
+	Verdict  Verdict
 }
 
 func pct(part, whole float64) string {
@@ -170,7 +177,8 @@ func NewRepoReport(repo string, since, until time.Time, s Summary) RepoReport {
 			{Title: "Authors", Note: fmt.Sprintf("Authors with at least %d merged PRs.", minAuthorPRs), Table: authorTable(s.Authors)},
 			{Title: "Largest approver and author pairs", Table: pairTable(s.Pairs)},
 		},
-		Bots: botList(s.Bots),
+		Bots:    botList(s.Bots),
+		Verdict: s.Verdict,
 	}
 }
 
@@ -183,8 +191,22 @@ func (t Table) markdown() string {
 	return b.String()
 }
 
+func (v Verdict) table() Table {
+	t := Table{Header: []string{"Check", "Rating", "Value", "Detail"}}
+	for _, c := range v.Checks {
+		t.Rows = append(t.Rows, []string{c.Name, string(c.Level), c.Value, c.Detail})
+	}
+	return t
+}
+
 func (r RepoReport) markdown() string {
 	parts := []string{"## " + r.Repo, r.Period}
+	if len(r.Sections) > 0 {
+		parts = append(parts, "### Findings", r.Verdict.Headline())
+		if r.Verdict.Applicable {
+			parts = append(parts, r.Verdict.table().markdown())
+		}
+	}
 	for _, s := range r.Sections {
 		parts = append(parts, "### "+s.Title)
 		if s.Note != "" {

@@ -10,6 +10,7 @@
   --surface-1: #ffffff; --surface-2: #f4f5f6; --line: #dcdfe3;
   --text-primary: #191919; --text-secondary: #666666;
   --series-1: #257de0; --seq-hi: #1757ac; --seq-lo: #9dc8f7; --neutral: #a9afb7;
+  --high: #b42318; --notable: #a15c07;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) .viz-root {
@@ -17,6 +18,7 @@
     --surface-1: #191919; --surface-2: #242424; --line: #3a3a3a;
     --text-primary: #efefef; --text-secondary: #9c9c9c;
     --series-1: #338ced; --seq-hi: #9dc8f7; --seq-lo: #1757ac; --neutral: #6b7178;
+    --high: #f97066; --notable: #fdb022;
   }
 }
 html, body { margin: 0; }
@@ -83,6 +85,18 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   margin: 0 -1px -1px 0; }
 .stats dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stats dt { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
+/* Ratings carry a text label as well as a colour. Normal is neutral, not
+   green: it means nothing stood out, not that the project is endorsed. */
+.checks { list-style: none; margin: 10px 0 0; padding: 0; }
+.checks li { display: flex; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); }
+.level { flex: 0 0 74px; align-self: flex-start; text-align: center; font-size: 12px; font-weight: 600;
+  text-transform: capitalize; padding: 2px 0; border-radius: 4px; border: 1px solid var(--line);
+  color: var(--text-secondary); }
+.level-high { color: var(--high); border-color: var(--high); }
+.level-notable { color: var(--notable); border-color: var(--notable); }
+.value { font-variant-numeric: tabular-nums; margin-left: 6px; }
+.detail { color: var(--text-secondary); }
+p.fine { font-size: 12.5px; margin: 10px 0 0; }
 .method { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line);
   color: var(--text-secondary); font-size: 13px; }
 .method h3 { color: var(--text-primary); }
@@ -92,7 +106,7 @@ details.card > summary { font-weight: 600; font-size: 15px; color: var(--text-pr
 details.card[open] > summary { margin-bottom: 8px; }
 details summary { cursor: pointer; color: var(--text-secondary); }
 /* `solo` in the hash leaves only the flow card, for a still image of one week. */
-.solo h1, .solo main > p.sub, .solo .filters, .solo .card:not(.flowcard), .solo details, .solo .report, .solo .method { display: none; }
+.solo h1, .solo main > p.sub, .solo .filters, .solo .card:not(.flowcard), .solo details, .solo .report, .solo .method { display: none !important; }
 #tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
   padding: 6px 9px; border-radius: 6px; font-size: 12.5px; max-width: 260px; display: none; z-index: 5; }
 #tip b { font-size: 14px; }
@@ -111,6 +125,7 @@ details summary { cursor: pointer; color: var(--text-secondary); }
     <label><input type="checkbox" id="emptyOnly"> Empty approvals only</label>
   </div>
 
+__VERDICTS__
   <section class="card flowcard">
     <h2 id="flowTitle">Flows</h2>
     <p class="sub">Approvers on the left, PR authors on the right. Band width is the number of approvals; width and colour use the same scale in every week.</p>
@@ -389,9 +404,9 @@ function render() {
   state.week = Math.min(state.week, repo().weeks.length - 1);
   drawChrome(); drawTimeline(); drawFlow(); drawMulti(); showReport(); writeHash();
 }
-/* Every repository's tables are in the page; only the selected one is shown. */
+/* Every repository's findings and tables are in the page; only the selected one's are shown. */
 function showReport() {
-  document.querySelectorAll(".report").forEach(sec => { sec.hidden = sec.dataset.repo !== state.repo; });
+  document.querySelectorAll("[data-repo]").forEach(sec => { sec.hidden = sec.dataset.repo !== state.repo; });
 }
 function setWeek(w) { state.week = w; render(); }
 /* The hash carries the view, so a link opens on the same repository and week. */

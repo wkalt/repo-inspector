@@ -1,4 +1,19 @@
-{{range .Repos}}
+{{define "verdicts"}}{{range .Repos}}{{if .Sections}}
+  <section class="card verdict" data-repo="{{.Repo}}" hidden>
+    <h2>Findings</h2>
+    <p class="sub">{{.Verdict.Headline}}</p>
+    {{if .Verdict.Applicable}}<ul class="checks">
+      {{range .Verdict.Checks}}<li>
+        <span class="level level-{{.Level}}">{{.Level}}</span>
+        <span class="check"><b>{{.Name}}</b> <span class="value">{{.Value}}</span><br><span class="detail">{{.Detail}}</span></span>
+      </li>
+      {{end}}
+    </ul>
+    <p class="sub fine">Ratings use fixed thresholds, listed under Method. They describe behaviour, not intent.</p>{{end}}
+  </section>
+{{end}}{{end}}{{end}}
+
+{{define "tables"}}{{range .Repos}}
   <section class="report" data-repo="{{.Repo}}" hidden>
     <h2>{{.Repo}}</h2>
     <p class="sub">{{.Period}}</p>
@@ -31,3 +46,4 @@
       {{end}}
     </ul>
   </section>
+{{end}}

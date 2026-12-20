@@ -13,8 +13,9 @@ tables are rendered ahead of time. The page shell is filled by plain marker
 replacement because it is mostly script, which html/template would escape.
 */
 const (
-	dataMarker   = "__DATA__"
-	tablesMarker = "__TABLES__"
+	dataMarker     = "__DATA__"
+	tablesMarker   = "__TABLES__"
+	verdictsMarker = "__VERDICTS__"
 )
 
 //go:embed page.template.html
@@ -41,25 +42,25 @@ func numericColumn(t Table, col int) bool {
 	return len(t.Rows) > 0 && col < len(t.Rows[0]) && isNumeric(t.Rows[0][col])
 }
 
-// renderTables relies on html/template escaping, since repository and
-// account names come from GitHub.
-func renderTables(reports []RepoReport) (string, error) {
+// renderBlock relies on html/template escaping, since repository and account
+// names come from GitHub.
+func renderBlock(name string, reports []RepoReport) (string, error) {
 	funcs := template.FuncMap{"numeric": isNumeric, "numericColumn": numericColumn}
 	tmpl, err := template.New("tables").Funcs(funcs).Parse(tablesTemplate)
 	if err != nil {
 		return "", fmt.Errorf("failed to parse tables template: %w", err)
 	}
 	var b strings.Builder
-	if err := tmpl.Execute(&b, tablesData{reports, methodNotes}); err != nil {
-		return "", fmt.Errorf("failed to render tables: %w", err)
+	if err := tmpl.ExecuteTemplate(&b, name, tablesData{reports, methodNotes}); err != nil {
+		return "", fmt.Errorf("failed to render %s: %w", name, err)
 	}
 	return b.String(), nil
 }
 
 /*
-RenderHTML fills the data marker before the tables marker. Each replacement
-takes the first occurrence, and the tables marker comes first in the page, so
-neither inserted block can be mistaken for the other's marker.
+RenderHTML fills the markers in the reverse of their order in the page. Each
+replacement takes the first occurrence, so text inserted for a later marker
+can never be mistaken for an earlier one.
 */
 func RenderHTML(reports []RepoReport, flows map[string]FlowData) (string, error) {
 	order := make([]string, len(reports))
@@ -70,10 +71,15 @@ func RenderHTML(reports []RepoReport, flows map[string]FlowData) (string, error)
 	if err != nil {
 		return "", err
 	}
-	tables, err := renderTables(reports)
+	tables, err := renderBlock("tables", reports)
+	if err != nil {
+		return "", err
+	}
+	verdicts, err := renderBlock("verdicts", reports)
 	if err != nil {
 		return "", err
 	}
 	page := strings.Replace(pageTemplate, dataMarker, payload, 1)
-	return strings.Replace(page, tablesMarker, tables, 1), nil
+	page = strings.Replace(page, tablesMarker, tables, 1)
+	return strings.Replace(page, verdictsMarker, verdicts, 1), nil
 }

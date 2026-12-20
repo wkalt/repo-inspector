@@ -94,6 +94,8 @@ type Summary struct {
 	Authors   []AuthorRow   `json:"authors"`
 	Pairs     []PairRow     `json:"pairs"`
 	Bots      []Count       `json:"bots"`
+	Signals   Signals       `json:"signals"`
+	Verdict   Verdict       `json:"verdict"`
 }
 
 func login(a *Actor) string {
@@ -381,7 +383,10 @@ func botReviewers(prs []PR) []Count {
 }
 
 func Summarize(prs []PR) Summary {
+	sig := signals(prs)
 	return Summary{
+		Signals:   sig,
+		Verdict:   Assess(sig),
 		Overview:  overview(prs),
 		Approvers: approverRows(prs),
 		Authors:   authorRows(prs),

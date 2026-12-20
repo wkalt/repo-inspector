@@ -36,10 +36,10 @@ download a build yourself from the
 ## Example
 
 The report for `apache/parquet-java` over 90 days, run with `-anonymize`. The
-page opens with the approval flows for the selected week and a timeline to pick
-the week:
+page opens with the findings, then the approval flows for the selected week and
+a timeline to pick the week:
 
-![Approval flows and weekly timeline](docs/example-flows.png)
+![Findings, approval flows and weekly timeline](docs/example-flows.png)
 
 Below that are the statistics and tables for the repository:
 
@@ -48,9 +48,9 @@ Below that are the statistics and tables for the repository:
 ## Output
 
 - `report.html`: one page that opens in your browser when the run finishes. At
-  the top is an interactive approver to author flow diagram for each week, with
-  a weekly timeline to pick the week. Below are the tables for approvers,
-  authors, and the largest approver and author pairs.
+  the top are the findings, then an interactive approver to author flow diagram
+  for each week, with a weekly timeline to pick the week. Below are the tables
+  for approvers, authors, and the largest approver and author pairs.
 - `report.md`: the same tables as markdown.
 - `summary.json`: the same numbers for other tools.
 
@@ -114,6 +114,36 @@ embedded, so the binary is self-contained.
 
 Pushing a tag such as `v0.1.0` builds Linux and macOS binaries (Intel and ARM)
 and attaches them to a GitHub release, which is what the install line fetches.
+
+## Findings
+
+The report opens with five checks, each rated normal, notable or high. There is
+no overall score: each check states its number and the evidence behind it, and
+leaves the judgement to the reader.
+
+| Check | What it looks at | Notable | High |
+|---|---|---|---|
+| Concentration of approvals | Share of approvals given by the top two approvers | 65% | 85%, and only if large changes or round-the-clock is also high |
+| Top approvers approving each other | Share of the top two approvers' own PRs approved by the other | 60% | 90% |
+| Review of large changes | PRs of 500+ lines approved with no review text, and how fast | Half or more without text, or median first approval within 8 hours | Both |
+| Round-the-clock approval | Approvals from accounts with no daily quiet period | 20% | 50% |
+| Merges without approval | Merged PRs with no approval from a person | 10% | Never |
+
+An account has no daily quiet period when its quietest six hours of the day
+still hold 8% or more of its approvals. Ordinary reviewers show 0 to 2%.
+
+How to read them:
+
+- The thresholds are judgement calls. They were set against a month of
+  activity in ten projects, where they separate projects known to approve at
+  high volume with little visible review from ordinary ones.
+- Findings describe behaviour, not intent, and never name accounts. The data
+  cannot tell a person from software.
+- Concentration alone is normal for a small project, which is why it is capped
+  at notable unless approvals are also fast or round the clock.
+- No findings are given for fewer than 30 merged PRs, or when half or more of
+  merged PRs have no GitHub approval, since that project reviews some other
+  way.
 
 ## What it measures
 
