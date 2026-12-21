@@ -53,7 +53,7 @@ func parseArgs(args []string) (options, error) {
 	fs.BoolVar(&o.refresh, "refresh", false, "fetch the whole range again, replacing cached PR data")
 	fs.StringVar(&o.cache, "cache", "", "cache database path (default: repo-inspector/cache.db in the user cache directory)")
 	fs.BoolVar(&o.open, "open", true, "open the report in a browser when done (-open=false to skip)")
-	fs.BoolVar(&o.anonymize, "anonymize", false, "replace account names with pseudonyms such as user-1")
+	fs.BoolVar(&o.anonymize, "anonymize", false, "replace account and repository names with pseudonyms such as user-1 and repo-1")
 	fs.StringVar(&o.serve, "serve", "", "serve the report on this address, such as :8080, until interrupted")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "usage: repo-inspector owner/repo [owner/repo ...] [flags]")
@@ -131,25 +131,28 @@ func openCache(o options) (*Cache, error) {
 }
 
 // loadAll fetches every repository before any analysis, so pseudonyms can be
-// assigned consistently across them.
-func loadAll(c *Client, cache *Cache, o options) (map[string][]PR, error) {
+// assigned consistently across them. It returns the names to report under,
+// which are pseudonyms too when anonymizing.
+func loadAll(c *Client, cache *Cache, o options) ([]string, map[string][]PR, error) {
 	all := map[string][]PR{}
 	for _, repo := range o.repos {
 		prs, err := load(c, cache, repo, o)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		logf("%s: %s merged PRs", repo, count(len(prs)))
 		all[repo] = prs
 	}
 	if !o.anonymize {
-		return all, nil
+		return o.repos, all, nil
 	}
-	logf("replacing account names with pseudonyms")
+	logf("replacing account and repository names with pseudonyms")
 	anon := NewAnonymizer(all)
 	for _, prs := range all {
 		anon.Apply(prs)
 	}
-	return all, nil
+	names, all := anon.Repos(o.repos, all)
+	return names, all, nil
 }
 
 func writeFile(dir, name string, data []byte) error {
@@ -216,13 +219,12 @@ func run(args []string) error {
 		return err
 	}
 	defer cache.Close()
-	all, err := loadAll(c, cache, o)
-	if err != nil {
+	var all map[string][]PR
+	if o.repos, all, err = loadAll(c, cache, o); err != nil {
 		return err
 	}
 	summaries, flows := map[string]Summary{}, map[string]FlowData{}
 	for _, repo := range o.repos {
-		logf("%s: analyzing %s merged PRs", repo, count(len(all[repo])))
 		summaries[repo] = Summarize(all[repo])
 		flows[repo] = BuildFlows(all[repo], o.since, o.until)
 	}

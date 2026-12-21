@@ -5,11 +5,12 @@ import "fmt"
 /*
 Anonymizer replaces account logins with stable pseudonyms such as user-1 and
 bot-1, numbered from the most active account down. The same account gets the
-same pseudonym in every repository of a run.
+same pseudonym in every repository of a run. Repositories become repo-1,
+repo-2 and so on, in the order they were given.
 
 This hides names from a reader of the report. It does not protect against
-someone with access to the repository, who can match the numbers back to
-accounts.
+someone who suspects which repository it is and has access to it, who can
+match the numbers back to accounts.
 */
 type Anonymizer struct {
 	names map[string]string
@@ -74,4 +75,15 @@ func (a *Anonymizer) Apply(prs []PR) {
 			}
 		}
 	}
+}
+
+// Repos renames the repositories, returning the new order and the same PRs
+// under their new names.
+func (a *Anonymizer) Repos(order []string, repos map[string][]PR) ([]string, map[string][]PR) {
+	names, out := make([]string, len(order)), map[string][]PR{}
+	for i, repo := range order {
+		names[i] = fmt.Sprintf("repo-%d", i+1)
+		out[names[i]] = repos[repo]
+	}
+	return names, out
 }

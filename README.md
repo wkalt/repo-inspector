@@ -35,9 +35,9 @@ download a build yourself from the
 
 ## Example
 
-The report for `apache/parquet-java` over 90 days, run with `-anonymize`. The
-page opens with the findings, then the approval flows for the selected week and
-a timeline to pick the week:
+The report for `apache/parquet-java` over 90 days, run with `-anonymize`, which
+is why it appears as `repo-1`. The page opens with the findings, then the
+approval flows for the selected week and a timeline to pick the week:
 
 ![Findings, approval flows and weekly timeline](docs/example-flows.png)
 
@@ -56,9 +56,10 @@ Below that are the statistics and tables for the repository:
 
 The output names real accounts. To share it more widely, run with `-anonymize`,
 which replaces account names with pseudonyms such as `user-1`, numbered from the
-most active account down. Repository names are kept, and the cache on your own
-machine still holds real names. Anyone with access to the repository can match
-the numbers back to accounts, so this hides names from a reader, not from an
+most active account down, and repository names with `repo-1`, `repo-2` and so
+on, in the order given. The cache on your own machine still holds real names.
+Anyone who suspects which repository it is, and has access to it, can match the
+numbers back to accounts, so this hides names from a reader, not from an
 investigator.
 
 Add `&solo=1` to the report's URL hash to show only the flow diagram, for a
@@ -79,7 +80,7 @@ repo-inspector owner/repo [owner/repo ...] [flags]
 | `-out DIR`     | Output directory (default `repo-inspection`)                         |
 | `-refresh`     | Fetch the whole range again, replacing cached data                   |
 | `-cache PATH`  | Cache database to use, instead of the default location               |
-| `-anonymize`   | Replace account names with pseudonyms such as `user-1`               |
+| `-anonymize`   | Replace account and repository names with pseudonyms                 |
 | `-open=false`  | Do not open the report in a browser when done                        |
 | `-serve ADDR`  | Serve the report on this address, such as `:8080`, until interrupted |
 
