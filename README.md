@@ -35,9 +35,9 @@ download a build yourself from the
 
 ## Example
 
-The report for `apache/parquet-java` over 90 days, run with `-anonymize`, which
-is why it appears as `repo-1`. The page opens with the findings, then the
-approval flows for the selected week and a timeline to pick the week:
+The report for one repository over 90 days, run with `-anonymize`. The page
+opens with the findings, then the approval flows for the selected week and a
+timeline to pick the week:
 
 ![Findings, approval flows and weekly timeline](docs/example-flows.png)
 
@@ -167,3 +167,7 @@ How to read them:
 - Projects that approve by comment command, or merge without GitHub approvals,
   show few approvals here.
 - It cannot tell whether an approval was submitted by a person or by software.
+
+## License
+
+[MIT](LICENSE)
